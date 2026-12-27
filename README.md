@@ -51,6 +51,29 @@ openssl s_client -connect <appliance-ip>:443 \
 The same PSK can be used as `psk` in Home Assistant's `homeconnect_ws`
 config entry (base64url, no padding).
 
+The script also writes the result to `psk.json` next to itself (or wherever
+`--out` points): `psk_hex`, `psk_base64url`, appliance address and timestamp.
+
+## What the script does
+
+1. Scans BLE for an appliance advertising the vendor service `02a6b001-…`
+   (or uses `--address` directly) and connects; negotiates a larger ATT MTU.
+2. Reads `010d` (pairing state; `02` = pairing window open).
+3. Reads `0307` (ephemeral X25519 public key), `0308` (Ed25519 signature) and
+   the certificate (`0301` + `0302`); verifies the signature.
+4. Derives the session key:
+   `salt = SHA1(raw 32-byte public key of the certificate)`,
+   `shared = X25519(client_priv, 0307 reversed)`,
+   `session_key = HKDF-SHA256(shared reversed, salt, info = 16-byte UUID)`.
+5. Generates 32-byte `rnd`, encrypts it:
+   `030a = nonce(16) || AES-256-GCM(session_key, nonce, rnd, aad=UUID)`.
+6. Subscribes to `030c`, writes `0309` (our public key, reversed), `030a`
+   and `030e = 01`.
+7. Waits for `030c = 03`, checks `030b == SHA256(rnd)`.
+8. Reads `0405` (64 B), decrypts it with the same session key and takes the
+   first 32 bytes as the **PSK**.
+9. Prints PSK hex + base64url and saves `psk.json` (`--out` to override).
+
 ## Protocol (service `02a6b001-0300-…`)
 
 Characteristics (vendor UUID `02a6b001-XXXX-4a9e-8395-633c931e14c7`):

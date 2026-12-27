@@ -25,8 +25,11 @@ import argparse
 import asyncio
 import base64
 import hashlib
+import json
 import os
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 from bleak import BleakClient, BleakScanner
 from cryptography import x509
@@ -91,6 +94,10 @@ async def main() -> None:
     ap.add_argument("--address", help="BLE address of the appliance (skips scanning)")
     ap.add_argument("--name", help="name substring for scanning, e.g. SPV6HMX5MR")
     ap.add_argument("--timeout", type=float, default=20.0, help="BLE connect timeout")
+    ap.add_argument(
+        "--out",
+        help="write the result to this JSON file (default: psk.json next to the script)",
+    )
     args = ap.parse_args()
 
     address = await pick_device(args.address, args.name)
@@ -181,6 +188,20 @@ async def main() -> None:
             f"  openssl s_client -connect <appliance-ip>:443 -psk {psk.hex()} "
             "-psk_identity HCCOM_Local_App -cipher ECDHE-PSK-CHACHA20-POLY1305"
         )
+
+        out_path = Path(args.out) if args.out else Path(__file__).resolve().parent / "psk.json"
+        result = {
+            "appliance": address,
+            "psk_hex": psk.hex(),
+            "psk_base64url": base64.urlsafe_b64encode(psk).decode().rstrip("="),
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        out_path.write_text(json.dumps(result, indent=2) + "\n")
+        try:
+            os.chmod(out_path, 0o600)
+        except OSError:
+            pass
+        print(f"\nSaved to {out_path}")
 
 
 if __name__ == "__main__":
