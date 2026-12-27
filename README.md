@@ -20,13 +20,27 @@ The local interface (`wss://<appliance>:443/homeconnect`, TLS-PSK, identity
 `HCCOM_Local_App`) keeps working. Its PSK is only handed out during the BLE
 "security setup" (pairing) exchange — which is what this script does.
 
+## Before you start
+
+- **Python 3.10+** and BLE on the machine you run it from
+  (`pip install bleak cryptography`; on Linux usually needs BlueZ, already
+  present on a Raspberry Pi).
+- Stand **next to the appliance** (BLE range is a few metres) and make sure
+  nothing else is connected to it over BLE.
+- **Put the appliance into pairing mode** — start "pair new appliance" from
+  the panel (Home Connect button / pairing) — the appliance opens a pairing
+  window of ~5 minutes (`010d = 02`).
+- You do **not** need a Home Connect account or internet for this.
+- The window is **one shot**: if the script fails, `010d` becomes `05` and
+  you have to reopen pairing on the appliance before retrying.
+
 ## Usage
 
 ```bash
 pip install bleak cryptography
 
-# 1. Put the appliance into pairing mode (button / app "pair").
-# 2. Within the pairing window (~5 min):
+# 1. Put the appliance into pairing mode (panel button / app "pair").
+# 2. Within the pairing window (~5 min), from a machine with BLE nearby:
 python3 bosch_ble_psk.py
 # or pick the device manually:
 python3 bosch_ble_psk.py --address AA:BB:CC:DD:EE:FF
@@ -53,6 +67,20 @@ config entry (base64url, no padding).
 
 The script also writes the result to `psk.json` next to itself (or wherever
 `--out` points): `psk_hex`, `psk_base64url`, appliance address and timestamp.
+
+## Where to use the PSK
+
+* **Home Assistant `homeconnect_ws`** integration — field `psk` of the config
+  entry (the base64url value, 43 chars, no padding). After changing it, reload
+  the config entry (or restart HA) so the integration reconnects.
+* **hcpy** — `devices.json`: `{"host": "<appliance-ip>", "psk": "<base64url>"}`
+  (same format as the PSK above).
+* **Manual TLS check** (hex, not base64):
+  `openssl s_client -connect <appliance-ip>:443 -psk <hex> -psk_identity HCCOM_Local_App -cipher ECDHE-PSK-CHACHA20-POLY1305`
+  — a working interface answers `HTTP/1.1 426 Upgrade Required`.
+
+The PSK is per-appliance and **changes after a factory reset** of the appliance
+— then re-run the script.
 
 ## What the script does
 
