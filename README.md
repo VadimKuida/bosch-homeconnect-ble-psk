@@ -73,8 +73,9 @@ The script also writes the result to `psk.json` next to itself (or wherever
 * **Home Assistant `homeconnect_ws`** integration — field `psk` of the config
   entry (the base64url value, 43 chars, no padding). After changing it, reload
   the config entry (or restart HA) so the integration reconnects.
-* **hcpy** — `devices.json`: `{"host": "<appliance-ip>", "psk": "<base64url>"}`
-  (same format as the PSK above).
+* **hcpy** — `devices.json`: the field name is `"key"`, not `"psk"`:
+  `{"host": "<appliance-ip>", "key": "<base64url>"}` (same value as above).
+  (Thanks to @Dezmont51 for verifying this on a real device.)
 * **Manual TLS check** (hex, not base64):
   `openssl s_client -connect <appliance-ip>:443 -psk <hex> -psk_identity HCCOM_Local_App -cipher ECDHE-PSK-CHACHA20-POLY1305`
   — a working interface answers `HTTP/1.1 426 Upgrade Required`.
